@@ -85,7 +85,7 @@ on:
       bbrv3_patch_177_182:
         description: 'BBRv3 Patch (6.1.177 & 6.1.182 only)'
         required: true
-        default: 'bbrv3'
+        default: 'bbrv3hard'
         type: choice
         options:
           - bbrv3
@@ -105,6 +105,14 @@ on:
         required: true
         default: true
         type: boolean
+      nomount_branch:
+        description: 'NoMount Branch'
+        required: true
+        default: 'master'
+        type: choice
+        options:
+          - master
+          - dev
       use_extra_features:
         description: 'Extra Features & Fixes'
         required: true
@@ -328,6 +336,7 @@ jobs:
       use_adios: ${{ inputs.use_adios }}
       use_16k_pages: ${{ inputs.use_16k_pages }}
       bbrv3_patch_177_182: ${{ inputs.bbrv3_patch_177_182 }}
+      nomount_branch: ${{ inputs.nomount_branch }}
       use_extra_features: ${{ inputs.use_extra_features }}
       use_susfs: ${{ matrix.susfs }}
       source_mirror: ${{ inputs.source_mirror }}
