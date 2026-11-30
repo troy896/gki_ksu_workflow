@@ -77,7 +77,7 @@ on:
       use_adios:
         required: false
         type: boolean
-        default: false
+        default: true
       use_16k_pages:
         required: false
         type: boolean
@@ -85,7 +85,11 @@ on:
       bbrv3_patch_177_182:
         required: false
         type: string
-        default: 'bbrv3'
+        default: 'bbrv3hard'
+      nomount_branch:
+        required: false
+        type: string
+        default: 'master'
       susfs_commit:
         required: false
         type: string
@@ -389,7 +393,6 @@ jobs:
               kp resuki~2
               kp resuki~1
               ;;
-
             MidoriSU-XX)
               kp xx~1
               ;;
@@ -530,7 +533,7 @@ jobs:
         if: inputs.use_fgetpriority
         working-directory: kernel_workspace/common
         run: |
-          git clone --filter=blob:none https://github.com/aerath-stuff/fgetpriority.git fgetpriority
+          git clone -b fix/resolver https://github.com/Dere3046/fgetpriority_NEXT.git fgetpriority
           # git clone --filter=blob:none https://github.com/aerath-stuff/fgetpriority.git fgetpriority
           # FGP_TAG=$(git -C fgetpriority describe --tags $(git -C fgetpriority rev-list --tags -n 1)) && git -C fgetpriority checkout "tags/$FGP_TAG"
           ln -sfn ../fgetpriority/kernel drivers/fgetpriority
@@ -541,7 +544,11 @@ jobs:
         if: inputs.use_nomount && inputs.variant != 'FinaSU'
         working-directory: kernel_workspace/common
         run: |
-          git clone --filter=blob:none -b master https://github.com/maxsteeel/nomount.git NoMount
+          if [ "${{ inputs.nomount_branch }}" = "master" ]; then
+            git clone -b master https://github.com/maxsteeel/nomount.git NoMount
+          else
+            git clone -b dev https://github.com/maxsteeel/nomount.git NoMount
+          fi
           ln -sfn ../NoMount/kernel/src fs/nomount
           grep -q "nomount" fs/Makefile || echo 'obj-$(CONFIG_NOMOUNT) += nomount/' >> fs/Makefile
           grep -q "fs/nomount/Kconfig" fs/Kconfig || { awk '{a[NR]=$0} /^endmenu/{l=NR} END{for(i=1;i<=NR;i++){if(i==l)print "source \"fs/nomount/Kconfig\"";print a[i]}}' fs/Kconfig > fs/Kconfig.tmp && mv fs/Kconfig.tmp fs/Kconfig; }
