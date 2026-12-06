@@ -95,6 +95,11 @@ on:
         required: true
         default: false
         type: boolean
+      use_vpnhide:
+        description: 'VPNHide Next'
+        required: true
+        default: true
+        type: boolean
       use_fgetpriority:
         description: 'fgetpriority'
         required: true
@@ -331,6 +336,7 @@ jobs:
       kernel_version: ${{ matrix.kernel_version }}
       sub_level: ${{ matrix.sub_level }}
       variant: ${{ matrix.variant }}
+      use_vpnhide: ${{ inputs.use_vpnhide }}
       use_fgetpriority: ${{ inputs.use_fgetpriority }}
       use_nomount: ${{ inputs.use_nomount && matrix.variant != 'FinaSU' }}
       use_adios: ${{ inputs.use_adios }}
@@ -463,6 +469,28 @@ jobs:
 
           echo "KSUD_VERSION=$(echo "$apk" | grep -oP '\d+(?=-release\.apk$)' || echo "unknown")" >> $GITHUB_ENV
 
+      - name: Resolve VPNHide Links
+        if: inputs.use_vpnhide == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset_url() {
+            gh release view --repo "$1" --json assets --jq ".assets[] | select(.name == \"$2\") | .url" 2>/dev/null | head -n 1 || true
+          }
+          bridge=$(asset_url soranerai/vpnhide_next vpnhide-bridge.zip)
+          if [ -z "$bridge" ]; then
+            bridge=$(asset_url soranerai/vpnhide_next_backend vpnhide-bridge.zip)
+          fi
+          apk=$(asset_url soranerai/vpnhide_next vpnhide.apk)
+          links=""
+          if [ -n "$bridge" ]; then
+            links="[\`vpnhide-bridge.zip\`]($bridge)"
+          fi
+          if [ -n "$apk" ]; then
+            links="${links:+$links, }[\`vpnhide.apk\`]($apk)"
+          fi
+          echo "VPNHIDE_LINKS=$links" >> $GITHUB_ENV
+
       - name: Resolve NoMount Module Link
         if: inputs.use_nomount == true && inputs.ksu_variant != 'FinaSU'
         env:
@@ -520,6 +548,13 @@ jobs:
             [ -f "$file" ] && [[ "$variant" =~ ^(all|$tag)$ ]] || return 0
             out "${tag,,}=- **$tag**: [\`$(short_sha "$file")\`](https://github.com/$repo/commit/$(cat "$file")) \`$(cat "${file%_commit}_date")\`"
           }
+          vpnhide_line() {
+            local label=$1 file=$2
+            [ -f "$file" ] || return 0
+            local sha=$(cat "$file")
+            local date=$(cat "${file%_commit}_date")
+            out "vpnhide_line=- **${label}**: [\`$(echo $sha | cut -c1-7)\`](https://github.com/soranerai/vpnhide_next_backend/commit/$sha) \`$date\`"
+          }
           fgetpriority_line() {
             local label=$1 file=$2
             [ -f "$file" ] || return 0
@@ -557,6 +592,7 @@ jobs:
           if [ -f "commit_info/driver_version" ]; then
             out "driver_version=$(cat commit_info/driver_version)"
           fi
+          vpnhide_line "VPNHide Next" commit_info/vpnhide_commit
           fgetpriority_line "fgetpriority" commit_info/fgetpriority_commit
           nomount_line "NoMount" commit_info/nomount_commit
           ksu_line MidoriSU-KX "$(cat commit_info/midorisu_kx_ksu_repo 2>/dev/null)" commit_info/midorisu_kx_ksu_commit
@@ -579,6 +615,7 @@ jobs:
             ${{ steps.ksu_info.outputs.midorisu-bk }}
             ${{ steps.ksu_info.outputs.midorisu-xx }}
             ${{ steps.ksu_info.outputs.susfs_url && format('- **SUSFS4KSU**: [{0}]({1}) {2}', steps.ksu_info.outputs.susfs_commit, steps.ksu_info.outputs.susfs_url, steps.ksu_info.outputs.susfs_date) || '' }}
+            ${{ steps.ksu_info.outputs.vpnhide_line }}
             ${{ steps.ksu_info.outputs.fgetpriority_line }}
             ${{ steps.ksu_info.outputs.nomount_line }}
             - **KSU Driver**: `${{ steps.ksu_info.outputs.driver_version || env.KSUD_VERSION }}`　**KSU Daemon (ksud)**: `${{ env.KSUD_VERSION }}`
@@ -595,6 +632,7 @@ jobs:
             - **IPSET**: ✅　**Enhanced NAT**: ✅
             - **TCP BBRv1 / BBRv3**: ✅${{ env.TCPCC_MODULE_LINK && format(' ({0})', env.TCPCC_MODULE_LINK) || '' }}
             - **KSU Toolkit**: ${{ env.TOOLKIT_LINK && format('✅ ({0})', env.TOOLKIT_LINK) || '❌' }}
+            - **VPNHide Next**: ${{ env.VPNHIDE_LINKS && format('✅ ({0})', env.VPNHIDE_LINKS) || (inputs.use_vpnhide && '✅' || '❌') }}
             - **NoMount**: ${{ env.NOMOUNT_LINKS && format('✅ ({0})', env.NOMOUNT_LINKS) || (inputs.use_nomount && inputs.ksu_variant != 'FinaSU' && '✅' || '❌') }}
             - **Compiler**: `clang-${{ env.CLANG_VERSION }}`${{ env.RUST_VERSION && format('　**Rust**: `{0}`', env.RUST_VERSION) || '' }}
           files: |

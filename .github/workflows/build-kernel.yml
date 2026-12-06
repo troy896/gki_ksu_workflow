@@ -12,6 +12,10 @@ on:
       variant:
         required: true
         type: string
+      use_vpnhide:
+        required: false
+        type: boolean
+        default: true
       use_fgetpriority:
         required: false
         type: boolean
@@ -480,6 +484,15 @@ jobs:
               ;;
           esac
 
+      - name: Setup VPNHide Next
+        if: inputs.use_vpnhide
+        working-directory: kernel_workspace/common
+        run: |
+          VPNHIDE_DIR="${{ github.workspace }}/vpnhide_next"
+          git clone --filter=blob:none https://github.com/soranerai/vpnhide_next_backend.git "$VPNHIDE_DIR"
+          VPNHIDE_TAG=$(git -C "$VPNHIDE_DIR" describe --tags $(git -C "$VPNHIDE_DIR" rev-list --tags -n 1)) && git -C "$VPNHIDE_DIR" checkout "tags/$VPNHIDE_TAG"
+          bash "$VPNHIDE_DIR/kpatch/scripts/apply.sh" . "${{ steps.cfg.outputs.kmi_version }}"
+
       - name: Apply CVE Fixes
         working-directory: kernel_workspace/common
         run: |
@@ -580,6 +593,7 @@ jobs:
           variant: ${{ inputs.variant }}
           enable_susfs: ${{ inputs.use_susfs }}
           localversion: ${{ steps.localversion.outputs.localversion }}
+          use_vpnhide: ${{ inputs.use_vpnhide }}
           use_fgetpriority: ${{ inputs.use_fgetpriority }}
           use_nomount: ${{ inputs.use_nomount && inputs.variant != 'FinaSU' }}
           use_adios: ${{ inputs.use_adios }}
@@ -611,6 +625,14 @@ jobs:
               git rev-parse HEAD > "$COMMIT_DIR/susfs_commit"
               git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M %z' HEAD > "$COMMIT_DIR/susfs_date"
               git remote get-url origin | grep -q "github.com" && echo "GitHub" > "$COMMIT_DIR/susfs_repo" || echo "GitLab" > "$COMMIT_DIR/susfs_repo"
+              popd > /dev/null
+            fi
+          }
+          save_vpnhide_commit() {
+            if [ "${{ inputs.use_vpnhide }}" = "true" ] && [ -d "${{ github.workspace }}/vpnhide_next" ]; then
+              pushd "${{ github.workspace }}/vpnhide_next" > /dev/null
+              git rev-parse HEAD > "$COMMIT_DIR/vpnhide_commit"
+              git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M %z' HEAD > "$COMMIT_DIR/vpnhide_date"
               popd > /dev/null
             fi
           }
@@ -668,6 +690,7 @@ jobs:
               save_susfs_commit
               ;;
           esac
+          save_vpnhide_commit
           save_fgetpriority_commit
           save_nomount_commit
 
