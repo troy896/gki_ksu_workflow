@@ -85,7 +85,7 @@ on:
       bbrv3_patch_177_182:
         required: false
         type: string
-        default: 'bbrv3hard'
+        default: 'bbrv3'
       nomount_branch:
         required: false
         type: string
@@ -519,15 +519,15 @@ jobs:
         if: inputs.kernel_version == '6.1' && (inputs.sub_level == '177' || inputs.sub_level == '182')
         working-directory: kernel_workspace/common
         run: |
-          patch -p1 --fuzz=3 < "${{ github.workspace }}/.github/patches/test.patch"
+          patch -p1 < "${{ github.workspace }}/.github/patches/test.patch"
           patch -p1 < "${{ github.workspace }}/.github/patches/opt.patch"
 
       - name: Apply ADIOS I/O Scheduler & BORE
         if: inputs.use_adios
         working-directory: kernel_workspace/common
         run: |
-          patch -p1 --forward --fuzz=3 < "${{ github.workspace }}/.github/patches/android14-6.1/adios3.3.0.patch"
-          patch -p1 --ignore-whitespace -F3 < "${{ github.workspace }}/.github/patches/android14-6.1/bore_6.1.patch"
+          patch -p1 --forward --fuzz=3 < "${{ github.workspace }}/.github/patches/android14-6.1/adios_ioscheduler_6.1.patch"
+          # patch -p1 --ignore-whitespace -F3 < "${{ github.workspace }}/.github/patches/android14-6.1/bore_6.1.patch"
 
       - name: Setup fgetpriority
         if: inputs.use_fgetpriority
