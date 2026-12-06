@@ -248,11 +248,8 @@ jobs:
             revisions=$(echo "$config" | jq -r '.revisions | keys[]')
             sub_levels_to_build=""
             for rev in $revisions; do
-              if [ "$rev" != "177" ] && [ "$rev" != "182" ]; then
-                continue
-              fi
               asb_date=$(echo "$config" | jq -r '.revisions["'$rev'"].asb_date')
-              if [ "$asb_date" = "lts" ]; then
+              if [ "$rev" != "182" ] && { [ "$use_lts" != "true" ] || [ "$asb_date" != "lts" ]; }; then
                 continue
               fi
               sub_levels_to_build="$sub_levels_to_build $rev"
