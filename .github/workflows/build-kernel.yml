@@ -527,7 +527,7 @@ jobs:
         working-directory: kernel_workspace/common
         run: |
           patch -p1 --forward --fuzz=3 < "${{ github.workspace }}/.github/patches/android14-6.1/adios_ioscheduler_6.1.patch"
-          # patch -p1 --ignore-whitespace -F3 < "${{ github.workspace }}/.github/patches/android14-6.1/bore_6.1.patch"
+          patch -p1 --ignore-whitespace -F3 < "${{ github.workspace }}/.github/patches/android14-6.1/bore_6.1_hardened.patch"
 
       - name: Setup fgetpriority
         if: inputs.use_fgetpriority
