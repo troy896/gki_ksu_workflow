@@ -15,7 +15,7 @@ on:
       use_fgetpriority:
         required: false
         type: boolean
-        default: true
+        default: false
       use_nomount:
         required: false
         type: boolean
