@@ -141,7 +141,6 @@ runs:
         CONFIG_SCHED_BORE=y
         CONFIG_KALLSYMS=y
         CONFIG_EXT4_FS=y
-        CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y
         EOF
         
         case "${{ inputs.variant }}" in
@@ -193,6 +192,7 @@ runs:
             if [ "${{ inputs.enable_susfs }}" = "true" ]; then
               cat >> $DEFCONFIG <<-'EOF'
         CONFIG_KSU_SUSFS=y
+        CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y
         EOF
             else
               cat >> $DEFCONFIG <<-'EOF'
@@ -202,9 +202,10 @@ runs:
             ;;
         esac
         
-        if [ "${{ inputs.ksu_debug }}" = "true" ]; then
+        if [ "${{ inputs.enable_susfs }}" = "false" ]; then
           cat >> $DEFCONFIG <<-'EOF'
-        CONFIG_KSU_DEBUG=y
+        CONFIG_KPROBES=y
+        CONFIG_KALLSYMS_ALL=y
         EOF
         fi
         
