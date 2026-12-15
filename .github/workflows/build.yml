@@ -559,7 +559,7 @@ jobs:
             { [ "${{ inputs.use_extra_features }}" = "true" ] || [ "${{ inputs.ksu_variant }}" = "MidoriSU-XX" ]; }; then
             out "fgetpriority_line=- **fgetpriority**: Built into KernelSU"
           fi
-		  nomount_line "NoMount" commit_info/nomount_commit
+          nomount_line "NoMount" commit_info/nomount_commit
           ksu_line MidoriSU-KX "$(cat commit_info/midorisu_kx_ksu_repo 2>/dev/null)" commit_info/midorisu_kx_ksu_commit
           ksu_line MidoriSU-NX "$(cat commit_info/midorisu_nx_ksu_repo 2>/dev/null)" commit_info/midorisu_nx_ksu_commit
           ksu_line MidoriSU-OX "$(cat commit_info/midorisu_ox_ksu_repo 2>/dev/null)" commit_info/midorisu_ox_ksu_commit
