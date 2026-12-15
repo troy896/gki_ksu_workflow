@@ -333,6 +333,8 @@ jobs:
             else
               patch --batch --forward --fuzz=0 -p1 < "${{ github.workspace }}/.github/patches/${{ steps.cfg.outputs.kmi_version }}/bbrv3-177-182.patch"
             fi
+          elif [ "${{ inputs.kernel_version }}" = "6.1" ] && [ "${{ inputs.sub_level }}" -ge 194 ] && [ "${{ inputs.bbrv3_patch_177_182 }}" = "bbrv3hard" ]; then
+            patch --batch --forward --fuzz=0 -p1 < "${{ github.workspace }}/.github/patches/${{ steps.cfg.outputs.kmi_version }}/bbrv3hard-lts.patch"
           else
             patch --batch --forward --fuzz=0 -p1 < "${{ github.workspace }}/.github/patches/${{ steps.cfg.outputs.kmi_version }}/bbrv3.patch"
           fi
