@@ -146,6 +146,7 @@ jobs:
           if-no-files-found: warn
           
   build:
+    needs: prepare_ccache
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:
