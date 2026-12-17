@@ -16,6 +16,10 @@ on:
         required: false
         type: boolean
         default: false
+      use_khush:
+        required: false
+        type: boolean
+        default: false
       use_nomount:
         required: false
         type: boolean
@@ -149,6 +153,7 @@ jobs:
       SUSFS_SUFFIX: ${{ inputs.use_susfs && '-SUSFS' || '' }}
       ADIOS_SUFFIX: ${{ inputs.use_adios && '-ADIOS' || '' }}
       BORE_SUFFIX: ${{ inputs.use_bore && '-BORE' || '' }}
+      KHUSH_SUFFIX: ${{ inputs.use_khush && '-KHUSH' || '' }}
       PAGE_SUFFIX: ${{ inputs.use_16k_pages && '-16K' || '' }}
       NM_SUFFIX: ${{ inputs.use_nomount && inputs.variant != 'FinaSU' && '-NM' || '' }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -218,7 +223,7 @@ jobs:
       - name: Compute Ccache Keys
         id: ccache-key
         run: |
-          group="ccache2_${{ inputs.kernel_version }}_${{ steps.cfg.outputs.clang_version }}$SUSFS_SUFFIX$ADIOS_SUFFIX$BORE_SUFFIX$PAGE_SUFFIX$NM_SUFFIX"
+          group="ccache2_${{ inputs.kernel_version }}_${{ steps.cfg.outputs.clang_version }}$SUSFS_SUFFIX$ADIOS_SUFFIX$BORE_SUFFIX$KHUSH_SUFFIX$PAGE_SUFFIX$NM_SUFFIX"
           group+="_${{ inputs.use_fgetpriority }}_${{ inputs.use_extra_features }}_${{ inputs.bbrv3_patch_177_182 }}"
           rev="${group}_${{ inputs.sub_level }}_${{ steps.cfg.outputs.asb_date }}${{ steps.cfg.outputs.r_suffix }}"
           base="$rev/${{ inputs.variant == 'FinaSU' && 'FinaSU' || 'OX' }}/"
@@ -572,6 +577,13 @@ jobs:
           grep -q "nomount" fs/Makefile || echo 'obj-$(CONFIG_NOMOUNT) += nomount/' >> fs/Makefile
           grep -q "fs/nomount/Kconfig" fs/Kconfig || { awk '{a[NR]=$0} /^endmenu/{l=NR} END{for(i=1;i<=NR;i++){if(i==l)print "source \"fs/nomount/Kconfig\"";print a[i]}}' fs/Kconfig > fs/Kconfig.tmp && mv fs/Kconfig.tmp fs/Kconfig; }
 
+      - name: Setup KHush (In-Tree)
+        if: inputs.use_khush
+        working-directory: kernel_workspace/common
+        run: |
+          git clone --depth=1 https://github.com/RabehX/KHush.git khush
+          python3 "${{ github.workspace }}/.github/scripts/setup_khush.py" --kernel-dir . --khush-dir khush
+
       - name: Determine Kernel Localversion
         id: localversion
         working-directory: kernel_workspace/common
@@ -580,7 +592,7 @@ jobs:
             final_klv="${{ inputs.kernel_localversion }}"
             [[ "$final_klv" == -* ]] || final_klv="-$final_klv"
           else
-            suffix="-midori${{ inputs.use_susfs && '-sus' || '' }}${{ inputs.use_adios && '-adios' || '' }}${{ inputs.use_bore && '-bore' || '' }}${{ inputs.use_16k_pages && '-16k' || '' }}${{ inputs.use_nomount && inputs.variant != 'FinaSU' && '-nomount' || '' }}"
+            suffix="-midori${{ inputs.use_susfs && '-sus' || '' }}${{ inputs.use_adios && '-adios' || '' }}${{ inputs.use_bore && '-bore' || '' }}${{ inputs.use_khush && '-khush' || '' }}${{ inputs.use_16k_pages && '-16k' || '' }}${{ inputs.use_nomount && inputs.variant != 'FinaSU' && '-nomount' || '' }}"
             kmi=$(grep -m1 -h -E '^[[:space:]]*KMI_GENERATION=' build.config.constants build.config.common 2>/dev/null | grep -oP '\d+' | head -n 1)
             final_klv="-${{ steps.cfg.outputs.android_version }}${kmi:+-$kmi}$suffix"
           fi
@@ -600,6 +612,7 @@ jobs:
           enable_susfs: ${{ inputs.use_susfs }}
           localversion: ${{ steps.localversion.outputs.localversion }}
           use_fgetpriority: ${{ inputs.use_fgetpriority }}
+          use_khush: ${{ inputs.use_khush }}
           use_nomount: ${{ inputs.use_nomount && inputs.variant != 'FinaSU' }}
           use_adios: ${{ inputs.use_adios }}
           use_bore: ${{ inputs.use_bore }}
@@ -649,6 +662,14 @@ jobs:
               popd > /dev/null
             fi
           }
+          save_khush_commit() {
+            if [ "${{ inputs.use_khush }}" = "true" ] && [ -d "${{ github.workspace }}/kernel_workspace/common/khush" ]; then
+              pushd "${{ github.workspace }}/kernel_workspace/common/khush" > /dev/null
+              git rev-parse HEAD > "$COMMIT_DIR/khush_commit"
+              git log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M %z' HEAD > "$COMMIT_DIR/khush_date"
+              popd > /dev/null
+            fi
+          }
           case "${{ inputs.variant }}" in
             MidoriSU-KX)
               save_ksu_commit midorisu_kx
@@ -689,11 +710,12 @@ jobs:
           esac
           save_fgetpriority_commit
           save_nomount_commit
+          save_khush_commit
 
       - name: Upload Commit Info
         uses: actions/upload-artifact@v7
         with:
-          name: commit-info-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-${{ inputs.variant }}${{ env.SUSFS_SUFFIX }}${{ env.ADIOS_SUFFIX }}${{ env.BORE_SUFFIX }}${{ env.PAGE_SUFFIX }}${{ env.NM_SUFFIX }}
+          name: commit-info-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-${{ inputs.variant }}${{ env.SUSFS_SUFFIX }}${{ env.ADIOS_SUFFIX }}${{ env.BORE_SUFFIX }}${{ env.KHUSH_SUFFIX }}${{ env.PAGE_SUFFIX }}${{ env.NM_SUFFIX }}
           path: kernel_workspace/common/commit_info/
           retention-days: 1
 
@@ -758,7 +780,7 @@ jobs:
         run: |
           IMAGE="common/out/arch/arm64/boot/Image"
           [ -f "$IMAGE" ] || { echo "Binary Missing!"; exit 1; }
-          ZIP_NAME="${{ inputs.variant }}_Kernel-${{ inputs.kernel_version }}.${{ steps.cfg.outputs.sub_level }}${{ steps.cfg.outputs.r_suffix }}${{ env.SUSFS_SUFFIX }}${{ env.ADIOS_SUFFIX }}${{ env.BORE_SUFFIX }}${{ env.PAGE_SUFFIX }}${{ env.NM_SUFFIX }}.zip"
+          ZIP_NAME="${{ inputs.variant }}_Kernel-${{ inputs.kernel_version }}.${{ steps.cfg.outputs.sub_level }}${{ steps.cfg.outputs.r_suffix }}${{ env.SUSFS_SUFFIX }}${{ env.ADIOS_SUFFIX }}${{ env.BORE_SUFFIX }}${{ env.KHUSH_SUFFIX }}${{ env.PAGE_SUFFIX }}${{ env.NM_SUFFIX }}.zip"
           git clone --depth 1 --branch ${{ steps.cfg.outputs.anykernel_branch }} https://github.com/midori01/AnyKernel3 anykernel
           cp "$IMAGE" anykernel/
           cd anykernel && rm -rf .git && zip -r9 "../$ZIP_NAME" *
@@ -781,7 +803,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: patch-rejects-${{ inputs.kernel_version }}.${{ inputs.sub_level }}-${{ inputs.variant }}${{ inputs.use_susfs && '-susfs' || '' }}${{ inputs.use_adios && '-adios' || '' }}${{ inputs.use_bore && '-bore' || '' }}${{ inputs.use_16k_pages && '-16k' || '' }}${{ inputs.use_nomount && inputs.variant != 'FinaSU' && '-nm' || '' }}
+          name: patch-rejects-${{ inputs.kernel_version }}.${{ inputs.sub_level }}-${{ inputs.variant }}${{ inputs.use_susfs && '-susfs' || '' }}${{ inputs.use_adios && '-adios' || '' }}${{ inputs.use_bore && '-bore' || '' }}${{ inputs.use_khush && '-khush' || '' }}${{ inputs.use_16k_pages && '-16k' || '' }}${{ inputs.use_nomount && inputs.variant != 'FinaSU' && '-nm' || '' }}
           path: kernel_workspace/common/**/*.rej
           if-no-files-found: ignore
           retention-days: 7

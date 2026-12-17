@@ -85,6 +85,11 @@ on:
         required: true
         default: true
         type: boolean
+      use_khush:
+        description: 'KHush (In-Tree Binder/VFS Hider)'
+        required: true
+        default: false
+        type: boolean
       use_nomount:
         description: 'NoMount'
         required: true
@@ -297,7 +302,7 @@ jobs:
           echo "build_matrix=$matrix" >> $GITHUB_OUTPUT
 
   build:
-    name: "${{ matrix.kernel_version }}.${{ matrix.sub_level }} - ${{ matrix.variant }}${{ matrix.susfs && ' (SUSFS)' || '' }}${{ inputs.use_adios && ' (ADIOS)' || '' }}${{ inputs.use_bore && ' (BORE)' || '' }}${{ inputs.use_16k_pages && ' (16KB)' || '' }}${{ inputs.use_nomount && matrix.variant != 'FinaSU' && ' (NM)' || '' }}"
+    name: "${{ matrix.kernel_version }}.${{ matrix.sub_level }} - ${{ matrix.variant }}${{ matrix.susfs && ' (SUSFS)' || '' }}${{ inputs.use_adios && ' (ADIOS)' || '' }}${{ inputs.use_bore && ' (BORE)' || '' }}${{ inputs.use_khush && ' (KHUSH)' || '' }}${{ inputs.use_16k_pages && ' (16KB)' || '' }}${{ inputs.use_nomount && matrix.variant != 'FinaSU' && ' (NM)' || '' }}"
     needs: setup
     if: |
       always() &&
@@ -313,6 +318,7 @@ jobs:
       sub_level: ${{ matrix.sub_level }}
       variant: ${{ matrix.variant }}
       use_fgetpriority: ${{ inputs.use_fgetpriority }}
+      use_khush: ${{ inputs.use_khush }}
       use_nomount: ${{ inputs.use_nomount && matrix.variant != 'FinaSU' }}
       use_adios: ${{ inputs.use_adios }}
       use_bore: ${{ inputs.use_bore }}
@@ -495,6 +501,13 @@ jobs:
             local date=$(cat "${file%_commit}_date")
             out "nomount_line=- **${label}**: [\`$(echo $sha | cut -c1-7)\`](https://github.com/maxsteeel/nomount/commit/$sha) \`$date\`"
           }
+          khush_line() {
+            local label=$1 file=$2
+            [ -f "$file" ] || return 0
+            local sha=$(cat "$file")
+            local date=$(cat "${file%_commit}_date")
+            out "khush_line=- **${label}**: [\`$(echo $sha | cut -c1-7)\`](https://github.com/RabehX/KHush/commit/$sha) \`$date\`"
+          }
           if [ -f "commit_info/susfs_commit" ]; then
             sha=$(cat commit_info/susfs_commit)
             out "susfs_commit=\`$(short_sha commit_info/susfs_commit)\`"
@@ -524,6 +537,7 @@ jobs:
             out "fgetpriority_line=- **fgetpriority**: Built into KernelSU"
           fi
           nomount_line "NoMount" commit_info/nomount_commit
+          khush_line "KHush" commit_info/khush_commit
           ksu_line MidoriSU-KX "$(cat commit_info/midorisu_kx_ksu_repo 2>/dev/null)" commit_info/midorisu_kx_ksu_commit
           ksu_line MidoriSU-NX "$(cat commit_info/midorisu_nx_ksu_repo 2>/dev/null)" commit_info/midorisu_nx_ksu_commit
           ksu_line MidoriSU-OX "$(cat commit_info/midorisu_ox_ksu_repo 2>/dev/null)" commit_info/midorisu_ox_ksu_commit
@@ -546,6 +560,7 @@ jobs:
             ${{ steps.ksu_info.outputs.susfs_url && format('- **SUSFS4KSU**: [{0}]({1}) {2}', steps.ksu_info.outputs.susfs_commit, steps.ksu_info.outputs.susfs_url, steps.ksu_info.outputs.susfs_date) || '' }}
             ${{ steps.ksu_info.outputs.fgetpriority_line }}
             ${{ steps.ksu_info.outputs.nomount_line }}
+            ${{ steps.ksu_info.outputs.khush_line }}
             - **KSU Driver**: `${{ steps.ksu_info.outputs.driver_version || env.KSUD_VERSION }}`　**KSU Daemon (ksud)**: `${{ env.KSUD_VERSION }}`
             - **Manager**: `${{ env.MIDORISU_APK }}`
             > **Spoofed Kernel Build Info**
@@ -556,6 +571,7 @@ jobs:
             - **CVE-2026-43499 Fix**: ${{ steps.ksu_info.outputs.cve_43499_fixed == 'true' && '✅' || format('❌ ({0})', steps.ksu_info.outputs.cve_43499_failed_subs) }}　**CVE-2026-64560 Fix**: ${{ steps.ksu_info.outputs.cve_64560_fixed == 'true' && '✅' || format('❌ ({0})', steps.ksu_info.outputs.cve_64560_failed_subs) }}　**CVE-2026-98260 Fix**: ${{ steps.ksu_info.outputs.cve_98260_fixed == 'true' && '✅' || format('❌ ({0})', steps.ksu_info.outputs.cve_98260_failed_subs) }}
             - **ADIOS I/O Scheduler**: ${{ inputs.use_adios && '✅' || '❌' }}
             - **BORE CPU Scheduler**: ${{ inputs.use_bore && '✅' || '❌' }}
+            - **KHush (In-Tree)**: ${{ inputs.use_khush && '✅' || '❌' }}
             - **Page Size**: `${{ inputs.use_16k_pages && '16KB' || '4KB' }}`
             - **TMPFS**: ✅
             - **IPSET**: ✅　**Enhanced NAT**: ✅
