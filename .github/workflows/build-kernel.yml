@@ -306,7 +306,11 @@ jobs:
                 KERNEL_TAR="${branch}.tar.gz"
                 GOOGLE_BASE_URL="https://android.googlesource.com/kernel/common/+archive/refs/heads"
               else
-                tag="${{ steps.cfg.outputs.android_version }}-${{ inputs.kernel_version }}.${{ steps.cfg.outputs.asb_date }}_${{ steps.cfg.outputs.r_version }}"
+                if [[ "${{ steps.cfg.outputs.asb_date }}" =~ ^[0-9]{4}-[0-9]{2}$ ]]; then
+                  tag="${{ steps.cfg.outputs.android_version }}-${{ inputs.kernel_version }}-${{ steps.cfg.outputs.asb_date }}_${{ steps.cfg.outputs.r_version }}"
+                else
+                  tag="${{ steps.cfg.outputs.android_version }}-${{ inputs.kernel_version }}.${{ steps.cfg.outputs.asb_date }}_${{ steps.cfg.outputs.r_version }}"
+                fi
                 KERNEL_TAR="${tag}.tar.gz"
                 GOOGLE_BASE_URL="https://android.googlesource.com/kernel/common/+archive/refs/tags"
               fi ;;
