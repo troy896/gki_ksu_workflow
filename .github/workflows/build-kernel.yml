@@ -552,7 +552,7 @@ jobs:
         working-directory: kernel_workspace/common
         run: |
           # git clone -b fix/resolver https://github.com/Dere3046/fgetpriority_NEXT.git fgetpriority
-          git clone https://github.com/aerath-stuff/fgetpriority.git fgetpriority
+          git clone -b fix-detection-simple https://github.com/aerath-stuff/fgetpriority.git fgetpriority
           # FGP_TAG=$(git -C fgetpriority describe --tags $(git -C fgetpriority rev-list --tags -n 1)) && git -C fgetpriority checkout "tags/$FGP_TAG"
           ln -sfn ../fgetpriority/kernel drivers/fgetpriority
           sed -i '/^obj-\$(CONFIG_KSU)/i obj-$(CONFIG_FGETPRIORITY) += fgetpriority/' drivers/Makefile
