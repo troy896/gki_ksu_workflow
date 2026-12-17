@@ -25,8 +25,8 @@ else
   esac
 fi
 
-# Ensure kernel_versions.json retains 6.1 revisions >= 177 and the LTS revision
-MIN_SUB=177
+# Ensure kernel_versions.json retains 6.1 revisions >= 172 and the LTS revision
+MIN_SUB=172
 if [ -f "$CONFIG_FILE" ]; then
   jq --argjson min_sub "$MIN_SUB" '
     with_entries(select(.key == "6.1")) |
@@ -536,7 +536,7 @@ for kv in "${KERNEL_VERSIONS[@]}"; do
   if [ "$USE_LTS" = "true" ]; then
     check_lts "$kv" "${SUB_LTS[$kv]}"
   else
-    echo "  [+] Skipping LTS check for $kv (use_lts=false; targeted at 177)"
+    echo "  [+] Skipping LTS check for $kv (use_lts=false; targeted at 172)"
   fi
 done
 

@@ -7,7 +7,7 @@ on:
       source_mirror:
         description: 'Kernel Source'
         required: true
-        default: 'midori'
+        default: 'google'
         type: choice
         options:
           - midori
@@ -71,6 +71,11 @@ on:
         description: 'ADIOS I/O Scheduler'
         required: true
         default: true
+        type: boolean
+      use_bore:
+        description: 'BORE CPU Scheduler'
+        required: true
+        default: false
         type: boolean
       build_adios_module:
         description: 'ADIOS Module (6.6 & 6.12 only)'
@@ -248,8 +253,7 @@ jobs:
             revisions=$(echo "$config" | jq -r '.revisions | keys[]')
             sub_levels_to_build=""
             for rev in $revisions; do
-              asb_date=$(echo "$config" | jq -r '.revisions["'$rev'"].asb_date')
-              if [ "$rev" != "182" ] && { [ "$use_lts" != "true" ] || [ "$asb_date" != "lts" ]; }; then
+              if [ "$rev" != "172" ]; then
                 continue
               fi
               sub_levels_to_build="$sub_levels_to_build $rev"
@@ -313,7 +317,7 @@ jobs:
           echo "build_matrix=$matrix" >> $GITHUB_OUTPUT
 
   build:
-    name: "${{ matrix.kernel_version }}.${{ matrix.sub_level }} - ${{ matrix.variant }}${{ matrix.susfs && ' (SUSFS)' || '' }}${{ inputs.use_adios && ' (ADIOS)' || '' }}${{ inputs.use_16k_pages && ' (16KB)' || '' }}${{ inputs.use_nomount && matrix.variant != 'FinaSU' && ' (NM)' || '' }}"
+    name: "${{ matrix.kernel_version }}.${{ matrix.sub_level }} - ${{ matrix.variant }}${{ matrix.susfs && ' (SUSFS)' || '' }}${{ inputs.use_adios && ' (ADIOS)' || '' }}${{ inputs.use_bore && ' (BORE)' || '' }}${{ inputs.use_16k_pages && ' (16KB)' || '' }}${{ inputs.use_nomount && matrix.variant != 'FinaSU' && ' (NM)' || '' }}"
     needs: setup
     if: |
       always() &&
@@ -331,6 +335,7 @@ jobs:
       use_fgetpriority: ${{ inputs.use_fgetpriority }}
       use_nomount: ${{ inputs.use_nomount && matrix.variant != 'FinaSU' }}
       use_adios: ${{ inputs.use_adios }}
+      use_bore: ${{ inputs.use_bore }}
       use_16k_pages: ${{ inputs.use_16k_pages }}
       bbrv3_patch_177_182: ${{ inputs.bbrv3_patch_177_182 }}
       nomount_branch: ${{ inputs.nomount_branch }}
@@ -426,7 +431,11 @@ jobs:
             if .asb_date == "lts" then
               "- **\(.kernel_version).\(.sub_level)_lts**: [`\(.source_commit[0:7])`](https://android.googlesource.com/kernel/common/+/refs/heads/\(.android_version)-\(.kernel_version)-lts) `\($d2)`"
             elif .r_version != "none" then
-              "- **\(.kernel_version).\(.sub_level)_\(.r_version)**: [`\(.source_commit[0:7])`](https://android.googlesource.com/kernel/common/+/refs/tags/\(.android_version)-\(.kernel_version)-\(.asb_date)_\(.r_version)) `\($d2)`"
+              if (.asb_date | test("^[0-9]{4}-[0-9]{2}$")) then
+                "- **\(.kernel_version).\(.sub_level)_\(.r_version)**: [`\(.source_commit[0:7])`](https://android.googlesource.com/kernel/common/+/refs/tags/\(.android_version)-\(.kernel_version)-\(.asb_date)_\(.r_version)) `\($d2)`"
+              else
+                "- **\(.kernel_version).\(.sub_level)_\(.r_version)**: [`\(.source_commit[0:7])`](https://android.googlesource.com/kernel/common/+/refs/tags/\(.android_version)-\(.kernel_version).\(.asb_date)_\(.r_version)) `\($d2)`"
+              end
             else
               "- **\(.kernel_version).\(.sub_level)**: [`\(.source_commit[0:7])`](https://android.googlesource.com/kernel/common/+/refs/heads/\(.android_version)-\(.kernel_version)-\(.asb_date)) `\($d2)`"
             end
@@ -616,6 +625,7 @@ jobs:
             - **Ccache Speedup**: ${{ inputs.use_ccache && '✅' || '❌' }}　**Unicode Bypass Fix**: ✅
             - **CVE-2026-43499 Fix**: ${{ steps.ksu_info.outputs.cve_43499_fixed == 'true' && '✅' || format('❌ ({0})', steps.ksu_info.outputs.cve_43499_failed_subs) }}　**CVE-2026-64560 Fix**: ${{ steps.ksu_info.outputs.cve_64560_fixed == 'true' && '✅' || format('❌ ({0})', steps.ksu_info.outputs.cve_64560_failed_subs) }}　**CVE-2026-98260 Fix**: ${{ steps.ksu_info.outputs.cve_98260_fixed == 'true' && '✅' || format('❌ ({0})', steps.ksu_info.outputs.cve_98260_failed_subs) }}
             - **ADIOS I/O Scheduler**: ${{ inputs.use_adios && '✅' || '❌' }}${{ env.ADIOS_MODULE_LINK && format(' ({0})', env.ADIOS_MODULE_LINK) || '' }}
+            - **BORE CPU Scheduler**: ${{ inputs.use_bore && '✅' || '❌' }}
             - **Page Size**: `${{ inputs.use_16k_pages && '16KB' || '4KB' }}`
             - **TMPFS**: ✅
             - **IPSET**: ✅　**Enhanced NAT**: ✅

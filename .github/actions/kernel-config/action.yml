@@ -46,6 +46,10 @@ inputs:
     description: 'Set to "true" to inject ADIOS'
     required: false
     default: 'false'
+  use_bore:
+    description: 'Set to "true" to inject BORE CPU scheduler'
+    required: false
+    default: 'false'
   use_16k_pages:
     description: 'Set to "true" to enable 16KB page size'
     required: false
@@ -138,7 +142,6 @@ runs:
         CONFIG_IPV6_PIMSM_V2=y
         CONFIG_HEADERS_INSTALL=y
         # CONFIG_SECTION_MISMATCH_WARN_ONLY is not set
-        CONFIG_SCHED_BORE=y
         CONFIG_KALLSYMS=y
         CONFIG_EXT4_FS=y
         EOF
@@ -238,6 +241,12 @@ runs:
           cat >> $DEFCONFIG <<-'EOF'
         CONFIG_MQ_IOSCHED_ADIOS=y
         CONFIG_MQ_IOSCHED_DEFAULT_ADIOS=y
+        EOF
+        fi
+
+        if [ "${{ inputs.use_bore }}" = "true" ]; then
+          cat >> $DEFCONFIG <<-'EOF'
+        CONFIG_SCHED_BORE=y
         EOF
         fi
         

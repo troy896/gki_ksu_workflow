@@ -78,6 +78,10 @@ on:
         required: false
         type: boolean
         default: true
+      use_bore:
+        required: false
+        type: boolean
+        default: false
       use_16k_pages:
         required: false
         type: boolean
@@ -152,6 +156,7 @@ jobs:
     env:
       SUSFS_SUFFIX: ${{ inputs.use_susfs && '-SUSFS' || '' }}
       ADIOS_SUFFIX: ${{ inputs.use_adios && '-ADIOS' || '' }}
+      BORE_SUFFIX: ${{ inputs.use_bore && '-BORE' || '' }}
       PAGE_SUFFIX: ${{ inputs.use_16k_pages && '-16K' || '' }}
       NM_SUFFIX: ${{ inputs.use_nomount && inputs.variant != 'FinaSU' && '-NM' || '' }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -222,7 +227,7 @@ jobs:
         if: inputs.use_ccache
         id: ccache-key
         run: |
-          group="ccache2_${{ inputs.kernel_version }}_${{ steps.cfg.outputs.clang_version }}$SUSFS_SUFFIX$ADIOS_SUFFIX$PAGE_SUFFIX$NM_SUFFIX"
+          group="ccache2_${{ inputs.kernel_version }}_${{ steps.cfg.outputs.clang_version }}$SUSFS_SUFFIX$ADIOS_SUFFIX$BORE_SUFFIX$PAGE_SUFFIX$NM_SUFFIX"
           group+="_${{ inputs.use_fgetpriority }}_${{ inputs.use_extra_features }}_${{ inputs.ksu_debug }}_${{ inputs.bbrv3_patch_177_182 }}"
           rev="${group}_${{ inputs.sub_level }}_${{ steps.cfg.outputs.asb_date }}${{ steps.cfg.outputs.r_suffix }}"
           base="$rev/${{ inputs.variant == 'FinaSU' && 'FinaSU' || 'OX' }}/"
@@ -294,30 +299,26 @@ jobs:
             lts)
               branch="${{ steps.cfg.outputs.android_version }}-${{ inputs.kernel_version }}-lts"
               KERNEL_TAR="${branch}.tar.gz"
-              if [ "${{ inputs.source_mirror }}" = "google" ]; then
-                KERNEL_BASE_URL="https://android.googlesource.com/kernel/common/+archive/refs/heads"
-              else
-                KERNEL_BASE_URL="$MIDORI_MIRROR"
-              fi ;;
+              GOOGLE_BASE_URL="https://android.googlesource.com/kernel/common/+archive/refs/heads" ;;
             *)
               if [ "${{ steps.cfg.outputs.r_version }}" = "none" ]; then
                 branch="${{ steps.cfg.outputs.android_version }}-${{ inputs.kernel_version }}-${{ steps.cfg.outputs.asb_date }}"
                 KERNEL_TAR="${branch}.tar.gz"
-                if [ "${{ inputs.source_mirror }}" = "google" ]; then
-                  KERNEL_BASE_URL="https://android.googlesource.com/kernel/common/+archive/refs/heads"
-                else
-                  KERNEL_BASE_URL="$MIDORI_MIRROR"
-                fi
+                GOOGLE_BASE_URL="https://android.googlesource.com/kernel/common/+archive/refs/heads"
               else
                 tag="${{ steps.cfg.outputs.android_version }}-${{ inputs.kernel_version }}.${{ steps.cfg.outputs.asb_date }}_${{ steps.cfg.outputs.r_version }}"
                 KERNEL_TAR="${tag}.tar.gz"
-                if [ "${{ inputs.source_mirror }}" = "google" ]; then
-                  KERNEL_BASE_URL="https://android.googlesource.com/kernel/common/+archive/refs/tags"
-                else
-                  KERNEL_BASE_URL="$MIDORI_MIRROR"
-                fi
+                GOOGLE_BASE_URL="https://android.googlesource.com/kernel/common/+archive/refs/tags"
               fi ;;
           esac
+          if [ "${{ inputs.source_mirror }}" = "google" ]; then
+            KERNEL_BASE_URL="$GOOGLE_BASE_URL"
+          elif curl -fsI "$MIDORI_MIRROR/$KERNEL_TAR" >/dev/null 2>&1; then
+            KERNEL_BASE_URL="$MIDORI_MIRROR"
+          else
+            echo "::warning::$KERNEL_TAR not found in $MIDORI_MIRROR; falling back to AOSP ($GOOGLE_BASE_URL)"
+            KERNEL_BASE_URL="$GOOGLE_BASE_URL"
+          fi
           retry() { for i in $(seq 1 30); do "$@" && return 0; echo "Retry $i/30..."; sleep 30; done; return 1; }
           retry aria2c -s16 -x16 -k1M "$MIDORI_MIRROR/$CLANG_TAR" -o clang.tar.gz &
           retry aria2c -s16 -x16 -k1M "$MIDORI_MIRROR/build-tools.tar.gz" -o build-tools.tar.gz &
@@ -344,7 +345,7 @@ jobs:
       - name: Apply TCP BBRv3
         working-directory: kernel_workspace/common
         run: |
-          if [ "${{ inputs.kernel_version }}" = "6.1" ] && { [ "${{ inputs.sub_level }}" = "177" ] || [ "${{ inputs.sub_level }}" = "182" ]; }; then
+          if [ "${{ inputs.kernel_version }}" = "6.1" ] && { [ "${{ inputs.sub_level }}" = "172" ] || [ "${{ inputs.sub_level }}" = "177" ] || [ "${{ inputs.sub_level }}" = "182" ]; }; then
             if [ "${{ inputs.bbrv3_patch_177_182 }}" = "bbrv3hard" ]; then
               patch --batch --forward --fuzz=0 -p1 < "${{ github.workspace }}/.github/patches/${{ steps.cfg.outputs.kmi_version }}/bbrv3hard-177-182.patch"
             else
@@ -541,11 +542,16 @@ jobs:
           patch -p1 < "${{ github.workspace }}/.github/patches/test.patch"
           patch -p1 < "${{ github.workspace }}/.github/patches/opt.patch"
 
-      - name: Apply ADIOS I/O Scheduler & BORE
+      - name: Apply ADIOS I/O Scheduler
         if: inputs.use_adios
         working-directory: kernel_workspace/common
         run: |
           patch -p1 < "${{ github.workspace }}/.github/patches/android14-6.1/adios_ioscheduler_6.1.patch"
+
+      - name: Apply BORE CPU Scheduler
+        if: inputs.use_bore
+        working-directory: kernel_workspace/common
+        run: |
           patch -p1 < "${{ github.workspace }}/.github/patches/android14-6.1/bore_6.1_hardened.patch"
 
       - name: Setup fgetpriority
@@ -581,7 +587,7 @@ jobs:
             final_klv="${{ inputs.kernel_localversion }}"
             [[ "$final_klv" == -* ]] || final_klv="-$final_klv"
           else
-            suffix="-midori${{ inputs.use_susfs && '-sus' || '' }}${{ inputs.use_adios && '-adios' || '' }}${{ inputs.use_16k_pages && '-16k' || '' }}${{ inputs.use_nomount && inputs.variant != 'FinaSU' && '-nomount' || '' }}"
+            suffix="-midori${{ inputs.use_susfs && '-sus' || '' }}${{ inputs.use_adios && '-adios' || '' }}${{ inputs.use_bore && '-bore' || '' }}${{ inputs.use_16k_pages && '-16k' || '' }}${{ inputs.use_nomount && inputs.variant != 'FinaSU' && '-nomount' || '' }}"
             kmi=$(grep -m1 -h -E '^[[:space:]]*KMI_GENERATION=' build.config.constants build.config.common 2>/dev/null | grep -oP '\d+' | head -n 1)
             final_klv="-${{ steps.cfg.outputs.android_version }}${kmi:+-$kmi}$suffix"
           fi
@@ -603,6 +609,7 @@ jobs:
           use_fgetpriority: ${{ inputs.use_fgetpriority }}
           use_nomount: ${{ inputs.use_nomount && inputs.variant != 'FinaSU' }}
           use_adios: ${{ inputs.use_adios }}
+          use_bore: ${{ inputs.use_bore }}
           use_16k_pages: ${{ inputs.use_16k_pages }}
           midorisu_bk_hook_mode: ${{ inputs.midorisu_bk_hook_mode }}
           midorisu_xx_hook_mode: ${{ inputs.midorisu_xx_hook_mode }}
@@ -694,7 +701,7 @@ jobs:
       - name: Upload Commit Info
         uses: actions/upload-artifact@v7
         with:
-          name: commit-info-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-${{ inputs.variant }}${{ env.SUSFS_SUFFIX }}${{ env.ADIOS_SUFFIX }}${{ env.PAGE_SUFFIX }}${{ env.NM_SUFFIX }}
+          name: commit-info-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-${{ inputs.variant }}${{ env.SUSFS_SUFFIX }}${{ env.ADIOS_SUFFIX }}${{ env.BORE_SUFFIX }}${{ env.PAGE_SUFFIX }}${{ env.NM_SUFFIX }}
           path: kernel_workspace/common/commit_info/
           retention-days: 1
 
@@ -765,7 +772,7 @@ jobs:
         if: inputs.ksu_debug
         uses: actions/upload-artifact@v7
         with:
-          name: vmlinux-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-${{ inputs.variant }}${{ env.SUSFS_SUFFIX }}${{ env.ADIOS_SUFFIX }}${{ env.PAGE_SUFFIX }}${{ env.NM_SUFFIX }}
+          name: vmlinux-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-${{ inputs.variant }}${{ env.SUSFS_SUFFIX }}${{ env.ADIOS_SUFFIX }}${{ env.BORE_SUFFIX }}${{ env.PAGE_SUFFIX }}${{ env.NM_SUFFIX }}
           path: kernel_workspace/common/out/vmlinux.zst
           retention-days: 1
 
@@ -774,7 +781,7 @@ jobs:
         run: |
           IMAGE="common/out/arch/arm64/boot/Image"
           [ -f "$IMAGE" ] || { echo "Binary Missing!"; exit 1; }
-          ZIP_NAME="${{ inputs.variant }}_Kernel-${{ inputs.kernel_version }}.${{ steps.cfg.outputs.sub_level }}${{ steps.cfg.outputs.r_suffix }}${{ env.SUSFS_SUFFIX }}${{ env.ADIOS_SUFFIX }}${{ env.PAGE_SUFFIX }}${{ env.NM_SUFFIX }}.zip"
+          ZIP_NAME="${{ inputs.variant }}_Kernel-${{ inputs.kernel_version }}.${{ steps.cfg.outputs.sub_level }}${{ steps.cfg.outputs.r_suffix }}${{ env.SUSFS_SUFFIX }}${{ env.ADIOS_SUFFIX }}${{ env.BORE_SUFFIX }}${{ env.PAGE_SUFFIX }}${{ env.NM_SUFFIX }}.zip"
           git clone --depth 1 --branch ${{ steps.cfg.outputs.anykernel_branch }} https://github.com/midori01/AnyKernel3 anykernel
           cp "$IMAGE" anykernel/
           cd anykernel && rm -rf .git && zip -r9 "../$ZIP_NAME" *
@@ -797,7 +804,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: patch-rejects-${{ inputs.kernel_version }}.${{ inputs.sub_level }}-${{ inputs.variant }}${{ inputs.use_susfs && '-susfs' || '' }}${{ inputs.use_adios && '-adios' || '' }}${{ inputs.use_16k_pages && '-16k' || '' }}${{ inputs.use_nomount && inputs.variant != 'FinaSU' && '-nm' || '' }}
+          name: patch-rejects-${{ inputs.kernel_version }}.${{ inputs.sub_level }}-${{ inputs.variant }}${{ inputs.use_susfs && '-susfs' || '' }}${{ inputs.use_adios && '-adios' || '' }}${{ inputs.use_bore && '-bore' || '' }}${{ inputs.use_16k_pages && '-16k' || '' }}${{ inputs.use_nomount && inputs.variant != 'FinaSU' && '-nm' || '' }}
           path: kernel_workspace/common/**/*.rej
           if-no-files-found: ignore
           retention-days: 7
