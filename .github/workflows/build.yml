@@ -1,5 +1,5 @@
 name: Build and Release
-run-name: ${{ format('{0}{1}', inputs.kernel_version == 'all' && inputs.ksu_variant == 'all' && 'All Kernels - All Variants' || inputs.kernel_version == 'all' && format('All Kernels - {0}', inputs.ksu_variant) || inputs.ksu_variant == 'all' && format('Kernel {0} - All Variants', inputs.kernel_version) || format('Kernel {0} - {1}', inputs.kernel_version, inputs.ksu_variant), inputs.ksu_debug && ' [DEBUG]' || '') }}
+run-name: ${{ inputs.kernel_version == 'all' && inputs.ksu_variant == 'all' && 'All Kernels - All Variants' || inputs.kernel_version == 'all' && format('All Kernels - {0}', inputs.ksu_variant) || inputs.ksu_variant == 'all' && format('Kernel {0} - All Variants', inputs.kernel_version) || format('Kernel {0} - {1}', inputs.kernel_version, inputs.ksu_variant) }}
 
 on:
   workflow_dispatch:
@@ -57,16 +57,6 @@ on:
         required: true
         default: false
         type: boolean
-      ksu_debug:
-        description: 'KernelSU Debug'
-        required: true
-        default: false
-        type: boolean
-      use_ccache:
-        description: 'Ccache Speedup'
-        required: true
-        default: true
-        type: boolean
       use_adios:
         description: 'ADIOS I/O Scheduler'
         required: true
@@ -74,16 +64,6 @@ on:
         type: boolean
       use_bore:
         description: 'BORE CPU Scheduler'
-        required: true
-        default: false
-        type: boolean
-      build_adios_module:
-        description: 'ADIOS Module (6.6 & 6.12 only)'
-        required: true
-        default: false
-        type: boolean
-      build_tcp_congestion_module:
-        description: 'TCP Congestion Control Module'
         required: true
         default: false
         type: boolean
@@ -342,7 +322,6 @@ jobs:
       use_extra_features: ${{ inputs.use_extra_features }}
       use_susfs: ${{ matrix.susfs }}
       source_mirror: ${{ inputs.source_mirror }}
-      use_ccache: ${{ inputs.use_ccache }}
       susfs_commit: ${{ inputs.susfs_commit }}
       kernel_localversion: ${{ inputs.kernel_localversion }}
       build_epoch: ${{ needs.setup.outputs.build_epoch }}
@@ -352,11 +331,10 @@ jobs:
       midorisu_bk_hook_mode: ${{ inputs.midorisu_bk_hook_mode }}
       midorisu_xx_hook_mode: ${{ inputs.midorisu_xx_hook_mode }}
       midorisu_xx_kpatch_compat: ${{ inputs.midorisu_xx_kpatch_compat }}
-      ksu_debug: ${{ inputs.ksu_debug }}
 
   prune_ccache:
     needs: build
-    if: always() && !cancelled() && inputs.use_ccache && needs.build.result != 'skipped'
+    if: always() && !cancelled() && needs.build.result != 'skipped'
     runs-on: ubuntu-24.04
     continue-on-error: true
     env:
@@ -379,28 +357,8 @@ jobs:
             gh cache delete "$id" || true
           done
 
-  adios_module:
-    needs: setup
-    if: |
-      always() &&
-      !cancelled() &&
-      inputs.build_adios_module &&
-      needs.setup.result == 'success'
-    uses: ./.github/workflows/build-adios-module.yml
-    with:
-      version: ${{ needs.setup.outputs.release_tag }}
-
-  tcp_congestion_module:
-    needs: setup
-    if: |
-      always() &&
-      !cancelled() &&
-      inputs.build_tcp_congestion_module &&
-      needs.setup.result == 'success'
-    uses: ./.github/workflows/build-tcp-congestion-module.yml
-
   release:
-    needs: [setup, build, adios_module, tcp_congestion_module]
+    needs: [setup, build]
     if: |
       always() &&
       inputs.release_type != 'no-release' &&
@@ -457,22 +415,6 @@ jobs:
           merge-multiple: true
           skip-decompress: true
 
-      - uses: actions/download-artifact@v8
-        if: needs.adios_module.result == 'success'
-        with:
-          pattern: 'ADIOS_Module-*'
-          path: release_zips
-          merge-multiple: true
-          skip-decompress: true
-
-      - uses: actions/download-artifact@v8
-        if: needs.tcp_congestion_module.result == 'success'
-        with:
-          pattern: 'TCP_Congestion_Control-*'
-          path: release_zips
-          merge-multiple: true
-          skip-decompress: true
-
       # Companion modules and apps are linked from the release body instead of
       # being re-uploaded as assets, so each link points at its upstream download.
       - name: Resolve KSU Toolkit Module Link
@@ -502,18 +444,6 @@ jobs:
           tag=$(cat commit_info/nomount_tag 2>/dev/null || true)
           links=$(gh release view ${tag:+"$tag"} --repo maxsteeel/nomount --json assets --jq '[.assets[] | select(.name | test("^NoMount-.*\\.zip$")) | "[`\(.name)`](\(.url))"] | join(", ")' 2>/dev/null || true)
           echo "NOMOUNT_LINKS=$links" >> $GITHUB_ENV
-
-      - name: Resolve Bundled Module Links
-        env:
-          RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/download/${{ needs.setup.outputs.release_tag }}-${{ matrix.kv }}
-        run: |
-          module_link() {
-            local f
-            f=$(find release_zips -maxdepth 1 -name "$1" -printf '%f\n' 2>/dev/null | sort | head -n 1)
-            [ -n "$f" ] && echo "[\`$f\`]($RELEASE_URL/$f)" || true
-          }
-          echo "ADIOS_MODULE_LINK=$(module_link 'ADIOS_Module-*.zip')" >> $GITHUB_ENV
-          echo "TCPCC_MODULE_LINK=$(module_link 'TCP_Congestion_Control-*.zip')" >> $GITHUB_ENV
 
       - name: Read Commit Info
         id: ksu_info
@@ -604,7 +534,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: "${{ needs.setup.outputs.release_tag }}-${{ matrix.kv }}"
-          name: ${{ format('GKI Kernel - {0}{1}', matrix.kv, inputs.ksu_debug && ' [DEBUG]' || '') }}
+          name: GKI Kernel - ${{ matrix.kv }}
           make_latest: ${{ matrix.kv == '6.12' || !contains(needs.setup.outputs.kernel_versions, ',') }}
           body: |
             ${{ env.KERNEL_SOURCE_INFO }}
@@ -622,14 +552,14 @@ jobs:
             ${{ env.RELEASE_UNAME }}
             > - **Time**: `${{ needs.setup.outputs.build_timestamp }}`
             > - **Builder**: `${{ needs.setup.outputs.build_user }}@${{ needs.setup.outputs.build_host }}`
-            - **Ccache Speedup**: ${{ inputs.use_ccache && '✅' || '❌' }}　**Unicode Bypass Fix**: ✅
+            - **Ccache Speedup**: ✅　**Unicode Bypass Fix**: ✅
             - **CVE-2026-43499 Fix**: ${{ steps.ksu_info.outputs.cve_43499_fixed == 'true' && '✅' || format('❌ ({0})', steps.ksu_info.outputs.cve_43499_failed_subs) }}　**CVE-2026-64560 Fix**: ${{ steps.ksu_info.outputs.cve_64560_fixed == 'true' && '✅' || format('❌ ({0})', steps.ksu_info.outputs.cve_64560_failed_subs) }}　**CVE-2026-98260 Fix**: ${{ steps.ksu_info.outputs.cve_98260_fixed == 'true' && '✅' || format('❌ ({0})', steps.ksu_info.outputs.cve_98260_failed_subs) }}
-            - **ADIOS I/O Scheduler**: ${{ inputs.use_adios && '✅' || '❌' }}${{ env.ADIOS_MODULE_LINK && format(' ({0})', env.ADIOS_MODULE_LINK) || '' }}
+            - **ADIOS I/O Scheduler**: ${{ inputs.use_adios && '✅' || '❌' }}
             - **BORE CPU Scheduler**: ${{ inputs.use_bore && '✅' || '❌' }}
             - **Page Size**: `${{ inputs.use_16k_pages && '16KB' || '4KB' }}`
             - **TMPFS**: ✅
             - **IPSET**: ✅　**Enhanced NAT**: ✅
-            - **TCP BBRv1 / BBRv3**: ✅${{ env.TCPCC_MODULE_LINK && format(' ({0})', env.TCPCC_MODULE_LINK) || '' }}
+            - **TCP BBRv1 / BBRv3**: ✅
             - **KSU Toolkit**: ${{ env.TOOLKIT_LINK && format('✅ ({0})', env.TOOLKIT_LINK) || '❌' }}
             - **NoMount**: ${{ env.NOMOUNT_LINKS && format('✅ ({0})', env.NOMOUNT_LINKS) || (inputs.use_nomount && inputs.ksu_variant != 'FinaSU' && '✅' || '❌') }}
             - **Compiler**: `clang-${{ env.CLANG_VERSION }}`${{ env.RUST_VERSION && format('　**Rust**: `{0}`', env.RUST_VERSION) || '' }}

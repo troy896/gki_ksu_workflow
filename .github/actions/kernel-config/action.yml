@@ -26,10 +26,6 @@ inputs:
     description: 'MidoriSU-XX hook mode (branch link hijacking, syscall table tampering, manual)'
     required: false
     default: 'branch link hijacking'
-  ksu_debug:
-    description: 'Set to "true" to enable KSU debug'
-    required: false
-    default: 'false'
   enable_susfs:
     description: 'Set to "true" to inject SUSFS configs'
     required: false
