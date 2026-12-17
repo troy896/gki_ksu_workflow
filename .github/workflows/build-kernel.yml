@@ -595,6 +595,11 @@ jobs:
             suffix="-midori${{ inputs.use_susfs && '-sus' || '' }}${{ inputs.use_adios && '-adios' || '' }}${{ inputs.use_bore && '-bore' || '' }}${{ inputs.use_khush && '-khush' || '' }}${{ inputs.use_16k_pages && '-16k' || '' }}${{ inputs.use_nomount && inputs.variant != 'FinaSU' && '-nomount' || '' }}"
             kmi=$(grep -m1 -h -E '^[[:space:]]*KMI_GENERATION=' build.config.constants build.config.common 2>/dev/null | grep -oP '\d+' | head -n 1)
             final_klv="-${{ steps.cfg.outputs.android_version }}${kmi:+-$kmi}$suffix"
+            ver_prefix="${{ inputs.kernel_version }}.${{ inputs.sub_level }}"
+            if (( ${#ver_prefix} + ${#final_klv} + 14 > 64 )); then
+              compact="-midori${{ inputs.use_susfs && '-s' || '' }}${{ inputs.use_adios && '-a' || '' }}${{ inputs.use_bore && '-b' || '' }}${{ inputs.use_khush && '-k' || '' }}${{ inputs.use_16k_pages && '-16k' || '' }}${{ inputs.use_nomount && inputs.variant != 'FinaSU' && '-nm' || '' }}"
+              final_klv="-${{ steps.cfg.outputs.android_version }}${kmi:+-$kmi}$compact"
+            fi
           fi
           echo "localversion=$final_klv" >> $GITHUB_OUTPUT
           mkdir -p commit_info
