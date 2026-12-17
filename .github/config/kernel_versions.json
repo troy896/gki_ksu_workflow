@@ -6,13 +6,13 @@
     "revisions": {
       "172": {
         "asb_date": "2026-06",
-        "default_r": "r22",
+        "default_r": "none",
         "supported_r": [
-          "r22",
-          "none"
+          "none",
+          "r22"
         ],
-        "commit": "1938ada158f255d6a7b64ed25939ec38b7129d82",
-        "commit_date": "2026-12-07 12:16:41 -0800"
+        "commit": "a6f2d5988c29adc099ca16208b78b596ca7cac7b",
+        "commit_date": "2026-12-14 22:50:57 +0000"
       }
     },
     "default_clang": "r487747c",
